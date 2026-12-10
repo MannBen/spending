@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spending dashboard</title>
+<style>
+  /* Four looks, picked with --style. Each look only sets these tokens; the layout
+     below is shared. One accent hue per look: charts use shades of it, plus gray
+     for Other, so nothing depends on telling two hues apart. */
+  body {
+    --surface: var(--panel);  /* whatever a section sits on: tooltips, sticky cells */
+    --pad: 22px 24px; --gap: 20px; --radius: 14px;
+    --font: "Segoe UI", system-ui, sans-serif; --head-stretch: 100%; --head-weight: 700;
+  }
+  /* A · Mint: calm and light. White panels on green-gray, teal bars. */
+  body[data-style="mint"] {
+    color-scheme: light;
+    --paper: #eef3f1; --panel: #ffffff; --panel-line: #dfe7e4;
+    --ink: #14211d; --ink-soft: #56655f; --rule: #dfe7e4; --hover: #f1f6f4;
+    --bar: #0f8a7a; --bar-soft: #8fcfc5; --bar-muted: #8a929b;
+    --h1: #e1f2ef; --h2: #b6e0d8; --h3: #6fbfb2; --h4: #0f7a6c; --h4-ink: #ffffff;
+    --shadow: 0 1px 2px rgba(20, 33, 29, .06), 0 4px 16px rgba(20, 33, 29, .05);
+  }
+  /* B · Midnight: dark, low glare. Navy panels, bright blue bars. */
+  body[data-style="midnight"] {
+    color-scheme: dark;
+    --paper: #0e131c; --panel: #161d2a; --panel-line: #243044;
+    --ink: #e8edf5; --ink-soft: #94a1b5; --rule: #243044; --hover: #1d2636;
+    --bar: #338ced; --bar-soft: #2a4a7e; --bar-muted: #687280;
+    --h1: #1b2638; --h2: #233a63; --h3: #335ba3; --h4: #6f9cf5; --h4-ink: #0e131c;
+    --radius: 12px; --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    --font: Bahnschrift, "Segoe UI", system-ui, sans-serif; --head-stretch: 87.5%; --head-weight: 600;
+  }
+  /* C · Sunny: warm and playful. Cream page, tinted card tiles, violet bars. */
+  body[data-style="sunny"] {
+    color-scheme: light;
+    --paper: #fff7ec; --panel: #ffffff; --panel-line: #f1e2cc;
+    --ink: #2a1f14; --ink-soft: #725f50; --rule: #f1e2cc; --hover: #fff3e2;
+    --bar: #6a4ce2; --bar-soft: #c2b5f3; --bar-muted: #8f877f;
+    --h1: #efebfc; --h2: #d5cbf7; --h3: #a693ee; --h4: #5a3dd0; --h4-ink: #ffffff;
+    --radius: 18px; --shadow: 0 2px 0 #f1e2cc; --head-weight: 800;
+  }
+  /* Classic: the original statement-paper look. One blue, no panels. */
+  body[data-style="classic"] {
+    color-scheme: light;
+    --paper: #f4f6f8; --panel: transparent; --panel-line: transparent; --surface: var(--paper);
+    --ink: #17212b; --ink-soft: #56616d; --rule: #d3d9df; --hover: #e8ecf0;
+    --bar: #2f4fb5; --bar-soft: #9babda; --bar-muted: #7f8893;
+    --h1: #e0e5f1; --h2: #c5cee8; --h3: #9babda; --h4: #4360bc; --h4-ink: #f4f6f8; --shadow: none;
+    --pad: 24px 0 0; --gap: 56px; --radius: 0;
+    --font: Bahnschrift, "DIN Alternate", "Barlow", "Segoe UI", system-ui, sans-serif;
+    --head-stretch: 75%; --head-weight: 600;
+  }
+  @media (prefers-color-scheme: dark) {
+    body[data-style="classic"] {
+      color-scheme: dark;
+      --paper: #141b23; --ink: #e7ebef; --ink-soft: #9aa5b1; --rule: #2a3440; --hover: #1c2530;
+      --bar: #7d95ea; --bar-soft: #43527d; --bar-muted: #687280;
+      --h1: #1e2737; --h2: #2d3853; --h3: #43527d; --h4: #7289d6; --h4-ink: #141b23;
+    }
+  }
+  body[data-style="classic"] .block { border-top-color: var(--rule); }
+  body[data-style="classic"] .figures { border-top: 1px solid var(--rule); padding-top: 20px; }
+  body[data-style="classic"] .figure { padding-left: 0; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    /* Bahnschrift ships with Windows: a DIN, the face of forms and signage. */
+    font-family: var(--font);
+    font-size: 1rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  main {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 56px 28px 72px;
+  }
+
+  /* The one loud thing: the headline sentence. */
+  .headline {
+    font-size: clamp(2.5rem, 6.4vw, 4.5rem);
+    /* The sentence a step lighter in weight and tone; the total carries the emphasis. */
+    font-weight: calc(var(--head-weight) - 100);
+    color: color-mix(in oklab, var(--ink) 86%, var(--paper));
+    font-stretch: var(--head-stretch);
+    font-variant-numeric: lining-nums proportional-nums;  /* big figures set snug, not tabular */
+    font-kerning: normal;
+    line-height: 1.02;
+    letter-spacing: -0.014em;
+    max-width: 14em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .amt { font-weight: calc(var(--head-weight) + 100); color: var(--ink); }
+  .lede {
+    font-size: 1.3125rem;
+    color: var(--ink-soft);
+    max-width: 34em;
+    margin: 20px 0 0;
+  }
+
+  .footnote { color: var(--ink-soft); font-size: 0.875rem; margin: 12px 0 0; max-width: 46em; }
+
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin: 40px 0 0;
+  }
+  .figure {
+    padding: 14px 18px;
+    background: var(--panel);
+    border: 1px solid var(--panel-line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .figure dt { color: var(--ink-soft); font-size: 0.875rem; }
+  .figure dd { margin: 2px 0 0; font-size: 1.75rem; font-weight: 600; }
+
+  /* Each section sits on its own panel (Classic: just a rule above it). */
+  .block {
+    margin-top: var(--gap);
+    padding: var(--pad);
+    background: var(--panel);
+    border: 1px solid var(--panel-line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  h2 { font-size: 1.3125rem; font-weight: 600; margin: 0; }
+  .note { color: var(--ink-soft); font-size: 0.875rem; margin: 4px 0 20px; max-width: 46em; }
+
+  /* Spending by category: a donut in shades of the accent, biggest slice strongest,
+     gray for Other / Everything else, with a legend that carries every name and figure. */
+  .s0 { --sc: var(--bar); }
+  .s1 { --sc: color-mix(in oklab, var(--bar) 78%, var(--surface)); }
+  .s2 { --sc: color-mix(in oklab, var(--bar) 60%, var(--surface)); }
+  .s3 { --sc: color-mix(in oklab, var(--bar) 45%, var(--surface)); }
+  .s4 { --sc: color-mix(in oklab, var(--bar) 33%, var(--surface)); }
+  .s5 { --sc: color-mix(in oklab, var(--bar) 24%, var(--surface)); }
+  .sw.muted, .slice.muted { --sc: var(--bar-muted); }
+  .sw.muted.alt, .slice.muted.alt { --sc: color-mix(in oklab, var(--bar-muted) 55%, var(--surface)); }
+  /* "Show all N categories" swaps the Everything else arc for one arc per category. */
+  .pie:not(.expanded) .part, .pie.expanded .rest-sum, .pie.expanded .rest-names { display: none; }
+  .legend li.part { padding-left: 32px; }
+  .lg-col { display: grid; justify-items: start; }
+  .legend li { position: relative; }
+  .lg-tip { left: 28px; }
+  .legend li:hover .cat-tip, .legend li:focus-visible .cat-tip { display: block; }
+  .pie { display: grid; grid-template-columns: 220px 1fr; gap: 36px; align-items: center; }
+  .donut { position: relative; width: 220px; aspect-ratio: 1; }
+  .donut svg { display: block; width: 100%; height: 100%; }
+  .slice { fill: none; stroke: var(--sc); stroke-width: 30; transition: opacity .12s; cursor: default; }
+  .donut-center {
+    position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+    pointer-events: none;
+  }
+  .donut-center strong { font-size: 1.375rem; font-weight: 600; }
+  .donut-center span { color: var(--ink-soft); font-size: 0.8125rem; }
+  ol.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-width: 440px; }
+  .legend li {
+    display: grid; grid-template-columns: 12px 1fr auto auto; gap: 12px; align-items: center;
+    padding: 6px 8px; margin: 0 -8px; border-radius: 6px; transition: opacity .12s;
+  }
+  .legend li:hover, .legend li:focus-visible { background: var(--hover); outline: none; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; background: var(--sc); }
+  .lg-name small { display: block; color: var(--ink-soft); font-size: 0.75rem; line-height: 1.2; }
+  .lg-share { color: var(--ink-soft); font-size: 0.875rem; }
+  .lg-value { text-align: right; min-width: 92px; }
+  .pie.picking .slice:not(.on), .pie.picking .legend li:not(.on) { opacity: .3; }
+
+  /* "Show every category, month by month": a button that opens the full table. */
+  details.more { margin-top: 24px; }
+  details.more summary {
+    display: inline-block; list-style: none; cursor: pointer;
+    color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 14px;
+  }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more summary:hover { background: var(--hover); }
+  details.more summary:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
+  details.more summary::after { content: "\00a0\00a0\25BE"; color: var(--ink-soft); }
+  details.more[open] summary::after { content: "\00a0\00a0\25B4"; }
+  details.more .when-open, details.more[open] .when-closed { display: none; }
+  details.more[open] .when-open { display: inline; }
+  details.more[open] summary { margin-bottom: 20px; }
+
+  /* Popup category bars: ranked bars from one baseline. */
+  .bar { display: block; height: 16px; background: var(--bar); border-radius: 0 4px 4px 0; }
+  ol.cats { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .cat {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(110px, 190px) 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 8px;
+    margin: 0 -8px;
+    border-radius: 6px;
+  }
+  .cat:hover { background: var(--hover); }
+  .cat:focus-visible { outline: 2px solid var(--bar); outline-offset: 0; background: var(--hover); }
+  .cat-name { overflow-wrap: anywhere; }
+  .cat-track { display: block; position: relative; border-left: 1px solid var(--rule); }
+  .cat.other .bar { background: var(--bar-muted); }
+  .cat-value { text-align: right; min-width: 100px; }
+  .cat-tip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    z-index: 1;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--surface);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    display: none;  /* not just invisible: a hidden tip must not widen the page on phones */
+    pointer-events: none;
+  }
+  .cat-tip.tip-end { transform: translateX(-100%); }
+  /* Top merchants: a numbered list under the tooltip's sentence. */
+  .tip-top { display: block; margin-top: 6px; padding-top: 6px;
+             border-top: 1px solid color-mix(in oklab, var(--surface) 30%, var(--ink)); }
+  .tip-top span { display: block; }
+  .cat:hover .cat-tip, .cat:focus-visible .cat-tip,
+  .mrow:hover .cat-tip, .mrow:focus-visible .cat-tip { display: block; }
+
+  /* A usual-month marker on a category bar, ringed so it reads on top of the bar. */
+  .avg {
+    position: absolute;
+    top: -4px;
+    width: 2px;
+    height: 24px;
+    margin-left: -1px;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--surface);
+    border-radius: 1px;
+  }
+  .cat:hover .avg, .cat:focus-visible .avg { box-shadow: 0 0 0 2px var(--hover); }
+
+  /* Spending by month: newest first, one clickable bar per month, dashed usual-month line. */
+  .mlist { display: grid; }
+  .mrow {
+    display: grid;
+    grid-template-columns: 104px 1fr 112px;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 8px;
+    margin: 0 -8px;
+    position: relative;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* Divider inset by the hover padding, so it lines up with the section rule. */
+  .mrow::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .mrow[hidden] { display: none; }
+  .mrow:hover { background: var(--hover); }
+  .mrow:focus-visible { outline: 2px solid var(--bar); outline-offset: -2px; }
+  .m-name small { display: block; color: var(--ink-soft); font-size: 0.75rem; line-height: 1.2; }
+  .m-track { position: relative; display: block; border-left: 1px solid var(--rule); }
+  .mrow .bar { height: 14px; }
+  .mrow.so-far .bar { background: var(--bar-soft); }
+  .m-flag { color: var(--ink-soft); font-size: 0.75rem; margin-left: 6px; }
+  .m-value { text-align: right; }
+  /* One dashed segment per row; stacked rows draw a continuous line. */
+  .usual-tick {
+    position: absolute;
+    top: -12px;
+    bottom: -12px;
+    border-left: 1px dashed var(--ink-soft);
+    pointer-events: none;
+  }
+  .show-more, .pie-more {
+    margin-top: 12px;
+    font: inherit;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+  .show-more:hover, .pie-more:hover { background: var(--hover); }
+  .show-more:focus-visible, .pie-more:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
+
+  /* Month popup. */
+  dialog.month-dialog {
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    width: min(720px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
+  }
+  dialog.month-dialog::backdrop { background: rgba(12, 18, 24, 0.55); }
+  .dlg-inner { padding: 24px 28px 20px; }
+  .dlg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .dlg-head h3 { margin: 0; font-size: 2.25rem; font-weight: var(--head-weight); font-stretch: var(--head-stretch); line-height: 1.05; }
+  .dlg-facts { font-size: 1.125rem; margin: 10px 0 4px; max-width: 36em; }
+  .month-dialog .bar { height: 12px; }
+  .dlg-close, .dlg-nav button {
+    font: inherit;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .dlg-close:hover, .dlg-nav button:hover { background: var(--hover); }
+  .dlg-close:focus-visible, .dlg-nav button:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
+  .dlg-nav {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+  }
+  .dlg-prev::before { content: "\2039\00a0\00a0"; }
+  .dlg-next::after { content: "\00a0\00a0\203a"; }
+
+  /* Categories by month: a heat grid, each row shaded against its own biggest month. */
+  .grid-wrap { overflow-x: auto; margin: 0 -8px; padding: 0 8px; }
+  table.grid { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 0.8125rem; }
+  .grid th, .grid td { padding: 6px 4px; text-align: right; white-space: nowrap; font-stretch: 87.5%; }
+  .grid thead th { color: var(--ink-soft); font-weight: 400; }
+  .grid th[scope="row"], .grid thead th:first-child {
+    text-align: left; font-weight: 400; font-size: 0.875rem; padding-right: 12px;
+    font-stretch: 100%; position: sticky; left: 0; background: var(--surface);
+  }
+  .grid td { border-radius: 3px; min-width: 46px; }
+  .grid td.h0 { color: var(--ink-soft); }
+  .grid td.h1 { background: var(--h1); }
+  .grid td.h2 { background: var(--h2); }
+  .grid td.h3 { background: var(--h3); }
+  .grid td.h4 { background: var(--h4); color: var(--h4-ink); }
+  .grid td.avg-col { font-weight: 600; padding-left: 10px; }
+  /* A group total (Eating out) leads, its categories indented under it. */
+  .grid tr.group th { font-weight: 600; }
+  .grid tr.member th { padding-left: 18px; color: var(--ink-soft); }
+  .grid tr.member + tr:not(.member) > * { border-top: 10px solid transparent; background-clip: padding-box; }
+
+  .narrow-only { display: none; }
+
+  footer { color: var(--ink-soft); font-size: 0.875rem; margin-top: 56px; }
+
+  @media (max-width: 560px) {
+    .narrow-only { display: inline; }
+    main { padding: 40px 16px 56px; }
+    body:not([data-style="classic"]) .block { padding: 18px 16px; }
+    .cat { grid-template-columns: 1fr auto; row-gap: 6px; }
+    .cat-track { grid-column: 1 / -1; grid-row: 2; }
+    .mrow { grid-template-columns: 76px 1fr 96px; gap: 10px; }
+    .pie { grid-template-columns: 1fr; gap: 20px; justify-items: center; }
+    .cat-tip { white-space: normal; width: max-content; max-width: 220px; }
+    .legend { width: 100%; }
+    .dlg-inner { padding: 18px 18px 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slice, .legend li { transition: none; }
+  }
+</style>
+</head>
+<body data-style="midnight">
+<main>
+  <header class="intro"><h1 class="headline">From Oct to Nov 2026, you spent <span class="amt">$1,286.37</span> on three cards.</h1><p class="lede">Groceries and Gas took the most; eating out came to $19.50. That’s $643.18 in a usual month.</p></header><dl class="figures" aria-label="Spending by card"><div class="figure"><dt>Wells Fargo Active Cash Visa</dt><dd>$755.81</dd></div><div class="figure"><dt>Chase Sapphire Preferred</dt><dd>$281.30</dd></div><div class="figure"><dt>Amex Blue Cash Preferred</dt><dd>$249.26</dd></div></dl><section class="block"><h2>Spending by month</h2><p class="note">Click a month to see what it went on. The dashed line is a usual month, $643.18: the average of your finished months, Oct to Nov 2026. Hover a month to compare.</p><div class="mlist"><button type="button" class="mrow" data-month="2026-11" aria-label="Nov 2026: $119.63. See categories"><span class="m-name">Nov 2026</span><span class="m-track"><span class="bar" style="width:10.3%"></span><span class="usual-tick" style="left:55.1%"></span><span class="cat-tip tip-start" role="tooltip" style="left:10.3%">$119.63 spent, $523.56 less than a usual month ($643.18).</span></span><span class="m-value">$119.63</span></button><button type="button" class="mrow over" data-month="2026-10" aria-label="Oct 2026: $1,166.74. See categories"><span class="m-name">Oct 2026</span><span class="m-track"><span class="bar" style="width:100.0%"></span><span class="usual-tick" style="left:55.1%"></span><span class="cat-tip tip-end" role="tooltip" style="left:100.0%">$1,166.74 spent, $523.56 more than a usual month ($643.18).</span></span><span class="m-value">$1,166.74<small class="m-flag">▲ over</small></span></button></div></section><section class="block"><h2>Spending by category</h2><p class="note">Hover a slice or a name to pick it out, and to see where you bought most often. To sort Other, add its merchants to data/category_rules.csv.</p><div class="pie"><div class="donut"><svg viewBox="0 0 200 200" role="img" aria-label="Spending by category, as a ring"><g transform="rotate(-90 100 100)"><circle class="slice s0" data-slice="0" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="21.27 78.73" stroke-dashoffset="-0.00"><title>Groceries: $281.38 (22%)
+1. Fresh Mart</title></circle><circle class="slice s1" data-slice="1" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="14.45 85.55" stroke-dashoffset="-21.87"><title>Gas: $193.55 (15%)
+1. Quickfuel Gas</title></circle><circle class="slice s2" data-slice="2" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="11.49 88.51" stroke-dashoffset="-36.92"><title>Shopping: $155.47 (12%)
+1. University Bookstore
+2. Streamflix Monthly</title></circle><circle class="slice s3" data-slice="3" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="3.01 96.99" stroke-dashoffset="-49.01"><title>Entertainment: $46.47 (4%)
+1. Streamflix Monthly</title></circle><circle class="slice s4" data-slice="4" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="1.34 98.66" stroke-dashoffset="-52.62"><title>Travel: $25.00 (2%)
+1. City Transit</title></circle><circle class="slice s5 muted rest-sum" data-slice="5" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="44.84 55.16" stroke-dashoffset="-54.56"><title>Everything else: $584.50 (45%)</title></circle><circle class="slice part muted" data-slice="p0" data-group="5" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="0.92 99.08" stroke-dashoffset="-54.56"><title>Coffee &amp; Tea: $19.50 (2%)
+1. Campus Coffee</title></circle><circle class="slice part muted alt" data-slice="p1" data-group="5" cx="100" cy="100" r="70" pathLength="100" stroke-dasharray="43.32 56.68" stroke-dashoffset="-56.08"><title>Other: $565.00 (44%)
+1. Acme Property
+2. Current Housing
+3. Online Transfer</title></circle></g></svg><div class="donut-center"><strong>$1,286.37</strong><span>spent</span></div></div><div class="lg-col"><ol class="legend"><li data-slice="0" tabindex="0"><span class="sw s0"></span><span class="lg-name">Groceries</span><span class="lg-share">22%</span><span class="lg-value">$281.38</span><span class="cat-tip tip-start lg-tip" role="tooltip">6 purchases<span class="tip-top"><span>1. Fresh Mart</span></span></span></li><li data-slice="1" tabindex="0"><span class="sw s1"></span><span class="lg-name">Gas</span><span class="lg-share">15%</span><span class="lg-value">$193.55</span><span class="cat-tip tip-start lg-tip" role="tooltip">5 purchases<span class="tip-top"><span>1. Quickfuel Gas</span></span></span></li><li data-slice="2" tabindex="0"><span class="sw s2"></span><span class="lg-name">Shopping</span><span class="lg-share">12%</span><span class="lg-value">$155.47</span><span class="cat-tip tip-start lg-tip" role="tooltip">5 purchases<span class="tip-top"><span>1. University Bookstore</span><span>2. Streamflix Monthly</span></span></span></li><li data-slice="3" tabindex="0"><span class="sw s3"></span><span class="lg-name">Entertainment</span><span class="lg-share">4%</span><span class="lg-value">$46.47</span><span class="cat-tip tip-start lg-tip" role="tooltip">3 purchases<span class="tip-top"><span>1. Streamflix Monthly</span></span></span></li><li data-slice="4" tabindex="0"><span class="sw s4"></span><span class="lg-name">Travel</span><span class="lg-share">2%</span><span class="lg-value">$25.00</span><span class="cat-tip tip-start lg-tip" role="tooltip">1 purchase<span class="tip-top"><span>1. City Transit</span></span></span></li><li data-slice="5" tabindex="0"><span class="sw s5 muted"></span><span class="lg-name">Everything else<small class="rest-names">Coffee &amp; Tea and Other</small></span><span class="lg-share">45%</span><span class="lg-value">$584.50</span></li><li class="part" data-slice="p0" data-group="5" tabindex="0"><span class="sw muted"></span><span class="lg-name">Coffee &amp; Tea</span><span class="lg-share">2%</span><span class="lg-value">$19.50</span><span class="cat-tip tip-start lg-tip" role="tooltip">4 purchases<span class="tip-top"><span>1. Campus Coffee</span></span></span></li><li class="part" data-slice="p1" data-group="5" tabindex="0"><span class="sw muted alt"></span><span class="lg-name">Other</span><span class="lg-share">44%</span><span class="lg-value">$565.00</span><span class="cat-tip tip-start lg-tip" role="tooltip">9 purchases<span class="tip-top"><span>1. Acme Property</span><span>2. Current Housing</span><span>3. Online Transfer</span></span></span></li></ol><button type="button" class="pie-more" aria-expanded="false" data-more="Show all 7 categories" data-less="Show fewer">Show all 7 categories</button></div></div><details class="more"><summary><span class="when-closed">Show every category, month by month</span><span class="when-open">Hide the month-by-month table</span></summary><p class="note">Stronger shading means a bigger month for that category. Hover a cell for the exact amount.<span class="narrow-only"> Swipe the table sideways for more months.</span></p><div class="grid-wrap"><table class="grid"><thead><tr><th scope="col">Category</th><th scope="col">Oct</th><th scope="col">Nov</th><th scope="col">Average</th><th scope="col">Total</th></tr></thead><tbody><tr class="group"><th scope="row">Eating out</th><td class="h2" title="Eating out, Oct 2026: $4.75">$5</td><td class="h4" title="Eating out, Nov 2026: $14.75">$15</td><td class="avg-col">$10</td><td class="avg-col">$20</td></tr><tr class="member"><th scope="row">Coffee &amp; Tea</th><td class="h2" title="Coffee &amp; Tea, Oct 2026: $4.75">$5</td><td class="h4" title="Coffee &amp; Tea, Nov 2026: $14.75">$15</td><td class="avg-col">$10</td><td class="avg-col">$20</td></tr><tr><th scope="row">Groceries</th><td class="h3" title="Groceries, Oct 2026: $111.20">$111</td><td class="h4" title="Groceries, Nov 2026: $170.18">$170</td><td class="avg-col">$141</td><td class="avg-col">$281</td></tr><tr><th scope="row">Gas</th><td class="h3" title="Gas, Oct 2026: $75.30">$75</td><td class="h4" title="Gas, Nov 2026: $118.25">$118</td><td class="avg-col">$97</td><td class="avg-col">$194</td></tr><tr><th scope="row">Shopping</th><td class="h0" title="Shopping, Oct 2026: $0.00">–</td><td class="h4" title="Shopping, Nov 2026: $155.47">$155</td><td class="avg-col">$78</td><td class="avg-col">$155</td></tr><tr><th scope="row">Entertainment</th><td class="h2" title="Entertainment, Oct 2026: $15.49">$15</td><td class="h4" title="Entertainment, Nov 2026: $30.98">$31</td><td class="avg-col">$23</td><td class="avg-col">$46</td></tr><tr><th scope="row">Travel</th><td class="h0" title="Travel, Oct 2026: $0.00">–</td><td class="h4" title="Travel, Nov 2026: $25.00">$25</td><td class="avg-col">$12</td><td class="avg-col">$25</td></tr><tr><th scope="row">Other</th><td class="h4" title="Other, Oct 2026: $960.00">$960</td><td class="h0" title="Other, Nov 2026: -$395.00">–</td><td class="avg-col">$282</td><td class="avg-col">$565</td></tr></tbody></table></div></details></section><dialog class="month-dialog" id="month-2026-10" aria-labelledby="t-2026-10"><div class="dlg-inner"><div class="dlg-head"><h3 id="t-2026-10">October 2026</h3><form method="dialog"><button class="dlg-close" aria-label="Close">Close</button></form></div><p class="dlg-facts">$1,166.74 spent, $523.56 more than a usual month ($643.18). Eating out: $4.75 (usual $9.75).</p><p class="note">The thin line on each bar marks that category’s usual month.</p><ol class="cats"><li class="cat" tabindex="0"><span class="cat-name">Groceries</span><span class="cat-track"><span class="bar" style="width:11.6%"></span><span class="avg" style="left:14.7%"></span><span class="cat-tip tip-start" role="tooltip" style="left:11.6%">10% of Oct 2026, 2 purchases. Usual month: $140.69<span class="tip-top"><span>1. Fresh Mart</span></span></span></span><span class="cat-value">$111.20</span></li><li class="cat" tabindex="0"><span class="cat-name">Gas</span><span class="cat-track"><span class="bar" style="width:7.8%"></span><span class="avg" style="left:10.1%"></span><span class="cat-tip tip-start" role="tooltip" style="left:7.8%">6% of Oct 2026, 2 purchases. Usual month: $96.78<span class="tip-top"><span>1. Quickfuel Gas</span></span></span></span><span class="cat-value">$75.30</span></li><li class="cat" tabindex="0"><span class="cat-name">Entertainment</span><span class="cat-track"><span class="bar" style="width:1.6%"></span><span class="avg" style="left:2.4%"></span><span class="cat-tip tip-start" role="tooltip" style="left:1.6%">1% of Oct 2026, 1 purchase. Usual month: $23.24<span class="tip-top"><span>1. Streamflix Monthly</span></span></span></span><span class="cat-value">$15.49</span></li><li class="cat" tabindex="0"><span class="cat-name">Coffee &amp; Tea</span><span class="cat-track"><span class="bar" style="width:0.5%"></span><span class="avg" style="left:1.0%"></span><span class="cat-tip tip-start" role="tooltip" style="left:0.5%">0% of Oct 2026, 1 purchase. Usual month: $9.75<span class="tip-top"><span>1. Campus Coffee</span></span></span></span><span class="cat-value">$4.75</span></li><li class="cat other" tabindex="0"><span class="cat-name">Other</span><span class="cat-track"><span class="bar" style="width:100.0%"></span><span class="avg" style="left:29.4%"></span><span class="cat-tip tip-end" role="tooltip" style="left:100.0%">82% of Oct 2026, 2 purchases. Usual month: $282.50<span class="tip-top"><span>1. Current Housing</span><span>2. Atm Withdrawal</span></span></span></span><span class="cat-value">$960.00</span></li></ol><div class="dlg-nav"><span></span><button type="button" class="dlg-next" data-month="2026-11">Nov 2026</button></div></div></dialog><dialog class="month-dialog" id="month-2026-11" aria-labelledby="t-2026-11"><div class="dlg-inner"><div class="dlg-head"><h3 id="t-2026-11">November 2026</h3><form method="dialog"><button class="dlg-close" aria-label="Close">Close</button></form></div><p class="dlg-facts">$119.63 spent, $523.56 less than a usual month ($643.18). Eating out: $14.75 (usual $9.75).</p><p class="note">The thin line on each bar marks that category’s usual month.</p><ol class="cats"><li class="cat" tabindex="0"><span class="cat-name">Groceries</span><span class="cat-track"><span class="bar" style="width:60.2%"></span><span class="avg" style="left:49.8%"></span><span class="cat-tip tip-end" role="tooltip" style="left:60.2%">142% of Nov 2026, 4 purchases. Usual month: $140.69<span class="tip-top"><span>1. Fresh Mart</span></span></span></span><span class="cat-value">$170.18</span></li><li class="cat" tabindex="0"><span class="cat-name">Shopping</span><span class="cat-track"><span class="bar" style="width:55.0%"></span><span class="avg" style="left:27.5%"></span><span class="cat-tip tip-end" role="tooltip" style="left:55.0%">130% of Nov 2026, 5 purchases. Usual month: $77.74<span class="tip-top"><span>1. University Bookstore</span><span>2. Streamflix Monthly</span></span></span></span><span class="cat-value">$155.47</span></li><li class="cat" tabindex="0"><span class="cat-name">Gas</span><span class="cat-track"><span class="bar" style="width:41.9%"></span><span class="avg" style="left:34.3%"></span><span class="cat-tip tip-start" role="tooltip" style="left:41.9%">99% of Nov 2026, 3 purchases. Usual month: $96.78<span class="tip-top"><span>1. Quickfuel Gas</span></span></span></span><span class="cat-value">$118.25</span></li><li class="cat" tabindex="0"><span class="cat-name">Entertainment</span><span class="cat-track"><span class="bar" style="width:11.0%"></span><span class="avg" style="left:8.2%"></span><span class="cat-tip tip-start" role="tooltip" style="left:11.0%">26% of Nov 2026, 2 purchases. Usual month: $23.24<span class="tip-top"><span>1. Streamflix Monthly</span></span></span></span><span class="cat-value">$30.98</span></li><li class="cat" tabindex="0"><span class="cat-name">Travel</span><span class="cat-track"><span class="bar" style="width:8.8%"></span><span class="avg" style="left:4.4%"></span><span class="cat-tip tip-start" role="tooltip" style="left:8.8%">21% of Nov 2026, 1 purchase. Usual month: $12.50<span class="tip-top"><span>1. City Transit</span></span></span></span><span class="cat-value">$25.00</span></li><li class="cat" tabindex="0"><span class="cat-name">Coffee &amp; Tea</span><span class="cat-track"><span class="bar" style="width:5.2%"></span><span class="avg" style="left:3.5%"></span><span class="cat-tip tip-start" role="tooltip" style="left:5.2%">12% of Nov 2026, 3 purchases. Usual month: $9.75<span class="tip-top"><span>1. Campus Coffee</span></span></span></span><span class="cat-value">$14.75</span></li><li class="cat other" tabindex="0"><span class="cat-name">Other</span><span class="cat-track"><span class="bar" style="width:0.0%"></span><span class="avg" style="left:100.0%"></span><span class="cat-tip tip-start" role="tooltip" style="left:0.0%">-330% of Nov 2026, 7 purchases. Usual month: $282.50<span class="tip-top"><span>1. Acme Property</span><span>2. Online Transfer</span><span>3. Chase Credit</span></span></span></span><span class="cat-value">-$395.00</span></li></ol><div class="dlg-nav"><button type="button" class="dlg-prev" data-month="2026-10">Oct 2026</button><span></span></div></div></dialog>
+  <footer>Totals, plus each category’s most frequent merchants. No single transactions are stored in this page.</footer>
+</main>
+<script>
+  // Month popups: a month row opens its month, Previous/Next (or the arrow keys)
+  // switch months, and Esc or a click outside the popup closes it.
+  function openMonth(month) {
+    const next = document.getElementById("month-" + month);
+    const current = document.querySelector("dialog[open]");
+    if (!next) return;
+    if (current && current !== next) current.close();
+    if (!next.open) next.showModal();
+  }
+  document.addEventListener("click", (event) => {
+    const more = event.target.closest(".show-more");
+    if (more) {
+      const open = more.getAttribute("aria-expanded") !== "true";
+      document.querySelectorAll(".mrow.extra").forEach((row) => { row.hidden = !open; });
+      more.setAttribute("aria-expanded", String(open));
+      more.textContent = open ? more.dataset.less : more.dataset.more;
+      return;
+    }
+    const pieMore = event.target.closest(".pie-more");
+    if (pieMore) {
+      const open = pieMore.getAttribute("aria-expanded") !== "true";
+      pieMore.closest(".pie").classList.toggle("expanded", open);
+      pieMore.setAttribute("aria-expanded", String(open));
+      pieMore.textContent = open ? pieMore.dataset.less : pieMore.dataset.more;
+      return;
+    }
+    const opener = event.target.closest("[data-month]");
+    if (opener) { openMonth(opener.dataset.month); return; }
+    if (event.target instanceof HTMLDialogElement) event.target.close();
+  });
+  // Donut: hovering or focusing a slice or a legend row picks out that category
+  // (Everything else also picks out the categories inside it).
+  function pick(event) {
+    const item = event.target.closest && event.target.closest("[data-slice]");
+    const pie = item && item.closest(".pie");
+    document.querySelectorAll(".pie").forEach((p) => {
+      p.classList.toggle("picking", p === pie);
+      p.querySelectorAll("[data-slice]").forEach((el) => {
+        const key = item && item.dataset.slice;
+        el.classList.toggle("on", p === pie &&
+          (el.dataset.slice === key || el.dataset.group === key || item.dataset.group === el.dataset.slice));
+      });
+    });
+  }
+  document.addEventListener("mouseover", pick);
+  document.addEventListener("focusin", pick);
+  // Tooltips sit at the bar's end; nudge one sideways if it would spill past the
+  // popup or the screen edge (merchant lists make some tips wide).
+  function placeTip(event) {
+    const host = event.target.closest && event.target.closest(".cat, .mrow, .legend li");
+    const tip = host && host.querySelector(".cat-tip");
+    if (!tip) return;
+    tip.style.marginLeft = "";
+    requestAnimationFrame(() => {
+      const r = tip.getBoundingClientRect();
+      if (!r.width) return;
+      const box = (tip.closest("dialog") || document.documentElement).getBoundingClientRect();
+      const left = Math.max(box.left, 0) + 8;
+      const right = Math.min(box.right, window.innerWidth) - 8;
+      let shift = r.right > right ? right - r.right : 0;
+      if (r.left + shift < left) shift = left - r.left;
+      if (shift) tip.style.marginLeft = shift + "px";
+    });
+  }
+  document.addEventListener("mouseover", placeTip);
+  document.addEventListener("focusin", placeTip);
+  document.addEventListener("keydown", (event) => {
+    const open = document.querySelector("dialog[open]");
+    const selector = { ArrowLeft: ".dlg-prev", ArrowRight: ".dlg-next" }[event.key];
+    const button = open && selector && open.querySelector(selector);
+    if (button) button.click();
+  });
+</script>
+</body>
+</html>
